@@ -1,9 +1,14 @@
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config
+from environs import Env
+from sqlalchemy import engine_from_config, URL
 from sqlalchemy import pool
 
 from alembic import context
+
+from leason import Base
+# Import all models so Alembic can detect them
+from leason import Users, Orders, Products
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -14,11 +19,25 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# add your model's MetaData object here
-# for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
-target_metadata = None
+env = Env()
+env.read_env('.env')
+
+url = URL.create(
+    drivername="postgresql+psycopg2",
+    username=env.str('POSTGRES_USER'),
+    password=env.str('POSTGRES_PASSWORD'),
+    host=env.str('POSTGRES_HOST'),
+    port=5432,
+    database=env.str('POSTGRES_DB'),
+).render_as_string(hide_password=False)
+
+config.set_main_option(
+    "sqlalchemy.url",
+    url
+)
+
+# Set target_metadata for autogenerate support
+target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
