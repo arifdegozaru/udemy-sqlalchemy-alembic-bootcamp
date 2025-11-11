@@ -1,7 +1,8 @@
 from typing import List
 
 from environs import Env
-from sqlalchemy import insert, URL, create_engine, select, or_
+from sqlalchemy import URL, create_engine, select, or_
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from leason import Users
@@ -38,15 +39,37 @@ class Repo:
         user_name: str,
         language_code: str = None
     ):
-        stmt = insert(Users).values(
-            telegram_id=telegram_id,
-            full_name=full_name,
-            user_name=user_name,
-            language_code=language_code,
+        # stmt = insert(Users).values(
+        #     telegram_id=telegram_id,
+        #     full_name=full_name,
+        #     user_name=user_name,
+        #     language_code=language_code,
+        # )
+        # print(stmt)
+        # self.session.execute(stmt)
+        # self.session.commit()
+
+        stmt = select(Users).from_statement(
+            insert(Users)
+            .values(
+                telegram_id=telegram_id,
+                full_name=full_name,
+                user_name=user_name,
+                language_code=language_code
+            )
+            .returning(Users)
+            .on_conflict_do_update(
+                index_elements=[Users.telegram_id],
+                set_=dict(
+                    user_name=user_name,
+                    full_name=full_name,
+                    language_code=language_code
+                )
+            )
         )
-        print(stmt)
-        self.session.execute(stmt)
+        result = self.session.scalars(stmt).first()
         self.session.commit()
+        return result
 
     def get_user_by_id(self, telegram_id: int) -> Users:
         stmt = select(Users).where(Users.telegram_id == telegram_id)
@@ -100,12 +123,12 @@ if __name__ == '__main__':
     with session_pool() as session:
         repo = Repo(session)
 
-        # repo.add_user(
-        #     telegram_id=1,
-        #     full_name='John Doe',
-        #     user_name='johnny',
-        #     language_code='en',
-        # )
+        repo.add_user(
+            telegram_id=1,
+            full_name='John Doe',
+            user_name='johnny',
+            language_code='en',
+        )
 
         user = repo.get_user_by_id(1)
         print(
