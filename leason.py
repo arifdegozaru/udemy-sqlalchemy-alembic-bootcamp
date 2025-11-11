@@ -1,5 +1,6 @@
-from sqlalchemy import Integer, VARCHAR, DECIMAL
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy import Integer, VARCHAR, DECIMAL, INTEGER
+from sqlalchemy.orm import DeclarativeBase, relationship
+
 
 # Creating a base class
 class Base(DeclarativeBase):
@@ -63,3 +64,14 @@ class Products(Base, TimestampMixin, TableNameMixin):
     title: Mapped[str_255]
     description: Mapped[str] = mapped_column(VARCHAR(3000))
     price: Mapped[float] = mapped_column(DECIMAL(precision=16, scale=4))
+
+class OrderProducts(Base, TableNameMixin):
+    order_id: Mapped[int] = mapped_column(
+        INTEGER, ForeignKey('orders.order_id', ondelete='CASCADE'), primary_key=True,
+    )
+    product_id: Mapped[int] = mapped_column(
+        INTEGER, ForeignKey('products.product_id', ondelete='RESTRICT'), primary_key=True,
+    )
+    quantity: Mapped[int]
+
+    product: Mapped['Products'] = relationship()

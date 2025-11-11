@@ -1,11 +1,13 @@
-from typing import List
+import random
+from typing import List, Optional
 
 from environs import Env
+from faker import Faker
 from sqlalchemy import URL, create_engine, select, or_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
-from leason import Users
+from leason import Users, Orders, Products, OrderProducts
 
 """
 INSERT INTO users
@@ -37,7 +39,8 @@ class Repo:
         telegram_id: int,
         full_name: str,
         user_name: str,
-        language_code: str = None
+        language_code: str = None,
+        referrer_id: Optional[int] = None
     ):
         # stmt = insert(Users).values(
         #     telegram_id=telegram_id,
@@ -55,7 +58,8 @@ class Repo:
                 telegram_id=telegram_id,
                 full_name=full_name,
                 user_name=user_name,
-                language_code=language_code
+                language_code=language_code,
+                referrer_id=referrer_id
             )
             .returning(Users)
             .on_conflict_do_update(
@@ -63,13 +67,40 @@ class Repo:
                 set_=dict(
                     user_name=user_name,
                     full_name=full_name,
-                    language_code=language_code
+                    language_code=language_code,
+                    referrer_id=referrer_id
                 )
             )
         )
         result = self.session.scalars(stmt).first()
         self.session.commit()
         return result
+
+    def add_order(self, user_id: int) -> Orders:
+        stmt = select(Orders).from_statement(
+            insert(Orders).values(user_id=user_id).returning(Orders),
+        )
+        result = self.session.scalars(stmt)
+        self.session.commit()
+        return result.first()
+
+    def add_product(self, title: str, description: str, price: int) -> Products:
+        stmt = select(Products).from_statement(
+            insert(Products)
+            .values(title=title, description=description, price=price)
+            .returning(Products),
+        )
+        result = self.session.scalars(stmt)
+        self.session.commit()
+        return result.first()
+
+    def add_order_product(self, order_id: int, product_id: int, quantity: int):
+        stmt = (
+            insert(OrderProducts)
+            .values(order_id=order_id, product_id=product_id, quantity=quantity)
+        )
+        self.session.execute(stmt)
+        self.session.commit()
 
     def get_user_by_id(self, telegram_id: int) -> Users:
         stmt = select(Users).where(Users.telegram_id == telegram_id)
@@ -107,6 +138,47 @@ class Repo:
         result = self.session.execute(stmt)
         return result.scalar()
 
+def seed_fake_data(repo):
+    Faker.seed(0)
+    fake = Faker()
+
+    users = []
+    orders = []
+    products = []
+
+    for _ in range(10):
+        referrer_id = None if not users else users[-1].telegram_id
+        user = repo.add_user(
+            telegram_id=fake.pyint(),
+            full_name=fake.name(),
+            language_code=fake.language_code(),
+            user_name=fake.user_name(),
+            referrer_id=referrer_id,
+        )
+        users.append(user)
+
+    for _ in range(10):
+        order = repo.add_order(
+            user_id=random.choice(users).telegram_id,
+        )
+        orders.append(order)
+
+    for _ in range(10):
+        product = repo.add_product(
+            title=fake.word(),
+            description=fake.sentence(),
+            price=fake.pyint(),
+        )
+        products.append(product)
+
+    for order in orders:
+        for product in random.sample(products, 3):
+            repo.add_order_product(
+                order_id=order.order_id,
+                product_id=product.product_id,
+                quantity=fake.pyint(),
+            )
+
 if __name__ == '__main__':
     url = URL.create(
         drivername="postgresql+psycopg2",
@@ -143,3 +215,21 @@ if __name__ == '__main__':
         print(users)
         user_language = repo.get_user_language(1)
         print(user_language)
+
+
+if __name__ == '__main__':
+    url = URL.create(
+        drivername="postgresql+psycopg2",
+        username=env.str('POSTGRES_USER'),
+        password=env.str('POSTGRES_PASSWORD'),
+        host=env.str('POSTGRES_HOST'),
+        port=5432,
+        database=env.str('POSTGRES_DB'),
+    ).render_as_string(hide_password=False)
+
+    engine = create_engine(url, echo=True)
+    session_pool = sessionmaker(bind=engine)
+
+    with session_pool() as session:
+        repo = Repo(session)
+        seed_fake_data(repo)
