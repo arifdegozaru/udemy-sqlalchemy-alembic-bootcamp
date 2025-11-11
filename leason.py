@@ -1,4 +1,4 @@
-from sqlalchemy import Integer
+from sqlalchemy import Integer, VARCHAR, DECIMAL
 from sqlalchemy.orm import DeclarativeBase
 
 # Creating a base class
@@ -38,8 +38,8 @@ class Users(Base, TimestampMixin):
 
     telegram_id: Mapped[int] = mapped_column(BIGINT, primary_key=True, autoincrement=False)
     full_name: Mapped[str_255]
-    username: Mapped[Optional[str_255]]
-    language_code: Mapped[str_255]
+    user_name: Mapped[Optional[str_255]]
+    language_code: Mapped[str_255] = mapped_column(VARCHAR(10))
     referrer_id: Mapped[Optional[user_fk]]
 
 
@@ -61,4 +61,5 @@ class Orders(Base, TimestampMixin, TableNameMixin):
 class Products(Base, TimestampMixin, TableNameMixin):
     product_id: Mapped[int_pk]
     title: Mapped[str_255]
-    description: Mapped[str]
+    description: Mapped[str] = mapped_column(VARCHAR(3000))
+    price: Mapped[float] = mapped_column(DECIMAL(precision=16, scale=4))
