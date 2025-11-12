@@ -3,7 +3,7 @@ from typing import List, Optional
 
 from environs import Env
 from faker import Faker
-from sqlalchemy import URL, create_engine, select, or_
+from sqlalchemy import URL, create_engine, select, or_, func
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker, aliased
 
@@ -149,6 +149,92 @@ class Repo:
             ReferralUser, ReferralUser.referrer_id == ParentUser.telegram_id
         )
 
+        result = self.session.execute(stmt)
+        return result.all()
+
+    def get_all_user_orders_user_full(self, telegram_id: int):
+        stmt = (
+            select(Orders, Users).join(Users.orders).where(Users.telegram_id == telegram_id)
+        )
+        result = self.session.execute(stmt)
+        return result.all()
+
+    def get_all_user_orders_user_only_user_name(self, telegram_id: int):
+        stmt = (
+            select(Orders, Users.user_name).join(Users.orders).where(Users.telegram_id == telegram_id)
+        )
+        result = self.session.execute(stmt)
+        return result.all()
+
+    def get_all_user_orders_relationships(self, telegram_id: int):
+        stmt = (
+            select(Products, Orders, Users.user_name, OrderProducts.quantity)
+            .join(Users.orders)
+            .join(Orders.products)
+            .join(Products)
+            .where(Users.telegram_id == telegram_id)
+        )
+        result = self.session.execute(stmt)
+        return result.all()
+
+    def get_all_user_orders_no_relationships(self, telegram_id: int):
+        stmt = (
+            select(Products, Orders, Users.user_name, OrderProducts.quantity)
+            .join(OrderProducts)
+            .join(Orders)
+            .join(Users)
+            .select_from(Products)
+            .where(Users.telegram_id == telegram_id)
+        )
+        result = self.session.execute(stmt)
+        return result.all()
+
+    def get_user_total_number_of_orders(self, telegram_id: int):
+        stmt = (
+            # All SQL aggregation functions are accessible with `sqlalchemy.func` module
+            select(func.count(Orders.order_id)).where(Orders.user_id == telegram_id)
+        )
+        # As you can see, if we want to get only one value with our query,
+        # we can just use `.scalar(stmt)` method of our Session.
+        result = self.session.scalar(stmt)
+        return result
+
+    def get_total_number_of_orders_by_user(self):
+        stmt = (
+            select(func.count(Orders.order_id), Users.telegram_id)
+            .join(Users)
+            .group_by(Users.telegram_id)
+        )
+        result = self.session.execute(stmt)
+        return result.all()
+
+    def get_total_number_of_orders_by_user_with_labels(self):
+        stmt = (
+            select(func.count(Orders.order_id).label('quantity'), Users.full_name.label('name'))
+            .join(Users)
+            .group_by(Users.telegram_id)
+        )
+        result = self.session.execute(stmt)
+        return result.all()
+
+    def get_count_of_products_by_user(self):
+        stmt = (
+            select(func.sum(OrderProducts.quantity).label('quantity'), Users.full_name.label('name'))
+            .join(Orders, Orders.order_id == OrderProducts.order_id)
+            .join(Users)
+            .group_by(Users.telegram_id)
+        )
+        result = self.session.execute(stmt)
+        return result.all()
+
+    def get_count_of_products_greater_than_x_by_user(self, greater_than: int):
+        stmt = (
+            select(func.sum(OrderProducts.quantity).label('quantity'), Users.full_name.label('name'))
+            .join(Orders, Orders.order_id == OrderProducts.order_id)
+            .join(Users)
+            .group_by(Users.telegram_id)
+            .having(func.sum(OrderProducts.quantity) > greater_than)
+        )
         result = self.session.execute(stmt)
         return result.all()
 
