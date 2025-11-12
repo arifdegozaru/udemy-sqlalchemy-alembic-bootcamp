@@ -43,6 +43,7 @@ class Users(Base, TimestampMixin):
     language_code: Mapped[str_255] = mapped_column(VARCHAR(10))
     referrer_id: Mapped[Optional[user_fk]]
 
+    orders: Mapped[list["Orders"]] = relationship()
 
 from sqlalchemy.ext.declarative import declared_attr
 
@@ -57,6 +58,9 @@ class TableNameMixin:
 class Orders(Base, TimestampMixin, TableNameMixin):
     order_id: Mapped[int_pk]
     user_id: Mapped[user_fk]
+
+    products: Mapped[list["OrderProducts"]] = relationship()
+    users: Mapped["Users"] = relationship(back_populates="orders")
 
 
 class Products(Base, TimestampMixin, TableNameMixin):
@@ -74,4 +78,4 @@ class OrderProducts(Base, TableNameMixin):
     )
     quantity: Mapped[int]
 
-    product: Mapped['Products'] = relationship()
+    products: Mapped['Products'] = relationship()
