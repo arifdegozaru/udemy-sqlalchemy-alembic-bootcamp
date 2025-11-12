@@ -5,7 +5,7 @@ from environs import Env
 from faker import Faker
 from sqlalchemy import URL, create_engine, select, or_
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, sessionmaker, aliased
 
 from leason import Users, Orders, Products, OrderProducts
 
@@ -138,6 +138,76 @@ class Repo:
         result = self.session.execute(stmt)
         return result.scalar()
 
+    def select_all_invited_users(self):
+        ParentUser = aliased(Users)
+        ReferralUser = aliased(Users)
+
+        stmt = select(
+            ParentUser.full_name.label("parent_name"),
+            ReferralUser.full_name.label("referral_name"),
+        ).join(
+            ReferralUser, ReferralUser.referrer_id == ParentUser.telegram_id
+        )
+
+        result = self.session.execute(stmt)
+        return result.all()
+
+if __name__ == '__main__':
+    url = URL.create(
+        drivername="postgresql+psycopg2",
+        username=env.str('POSTGRES_USER'),
+        password=env.str('POSTGRES_PASSWORD'),
+        host=env.str('POSTGRES_HOST'),
+        port=5432,
+        database=env.str('POSTGRES_DB'),
+    ).render_as_string(hide_password=False)
+
+    engine = create_engine(url, echo=True)
+    session_pool = sessionmaker(bind=engine)
+
+    with session_pool() as session:
+        repo = Repo(session)
+        for row in repo.select_all_invited_users():
+            print(f'Parent: {row.parent_name}, Referral: {row.referral_name}')
+
+if __name__ == '__main__':
+    url = URL.create(
+        drivername="postgresql+psycopg2",
+        username=env.str('POSTGRES_USER'),
+        password=env.str('POSTGRES_PASSWORD'),
+        host=env.str('POSTGRES_HOST'),
+        port=5432,
+        database=env.str('POSTGRES_DB'),
+    ).render_as_string(hide_password=False)
+
+    engine = create_engine(url, echo=True)
+    session_pool = sessionmaker(bind=engine)
+
+    with session_pool() as session:
+        repo = Repo(session)
+
+        repo.add_user(
+            telegram_id=1,
+            full_name='John Doe',
+            user_name='johnny',
+            language_code='en',
+        )
+
+        user = repo.get_user_by_id(1)
+        print(
+            f'User: {user.telegram_id} '
+            f'Full name: {user.full_name} '
+            f'Username: {user.user_name} '
+            f'Language code: {user.language_code}'
+        )
+        all_users = repo.get_all_users_simple()
+        print(all_users)
+        users = repo.get_all_users_advanced()
+        print(users)
+        user_language = repo.get_user_language(1)
+        print(user_language)
+
+
 def seed_fake_data(repo):
     Faker.seed(0)
     fake = Faker()
@@ -178,44 +248,6 @@ def seed_fake_data(repo):
                 product_id=product.product_id,
                 quantity=fake.pyint(),
             )
-
-if __name__ == '__main__':
-    url = URL.create(
-        drivername="postgresql+psycopg2",
-        username=env.str('POSTGRES_USER'),
-        password=env.str('POSTGRES_PASSWORD'),
-        host=env.str('POSTGRES_HOST'),
-        port=5432,
-        database=env.str('POSTGRES_DB'),
-    ).render_as_string(hide_password=False)
-
-    engine = create_engine(url, echo=True)
-    session_pool = sessionmaker(bind=engine)
-
-    with session_pool() as session:
-        repo = Repo(session)
-
-        repo.add_user(
-            telegram_id=1,
-            full_name='John Doe',
-            user_name='johnny',
-            language_code='en',
-        )
-
-        user = repo.get_user_by_id(1)
-        print(
-            f'User: {user.telegram_id} '
-            f'Full name: {user.full_name} '
-            f'Username: {user.user_name} '
-            f'Language code: {user.language_code}'
-        )
-        all_users = repo.get_all_users_simple()
-        print(all_users)
-        users = repo.get_all_users_advanced()
-        print(users)
-        user_language = repo.get_user_language(1)
-        print(user_language)
-
 
 if __name__ == '__main__':
     url = URL.create(
